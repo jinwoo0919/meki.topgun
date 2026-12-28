@@ -5,7 +5,7 @@ import * as account from './account.js';
 
 const $ = (id) => document.getElementById(id);
 const KINDS = { pot: '잠재', add: '에디셔널' };
-const TABS = [['pot', '잠재'], ['add', '에디셔널'], ['all', '전체 비교'], ['rules', '기준표'], ['history', '이전 기록']];
+const TABS = [['pot', '잠재 옵션 1~3위'], ['add', '에디셔널 1~3위'], ['all', '전체 부위 비교'], ['rules', '기준표·점수표'], ['history', '이전 기록']];
 const GUEST_KEY = 'topgun-cube:guest';
 
 const state = { stat: null, items: [], tab: 'pot', user: null, records: [], save: '' };
@@ -104,12 +104,24 @@ function todos(item) {
 /* ---------- 화면 ---------- */
 
 function renderAccount() {
-  $('account').replaceChildren(...(state.user
-    ? [h('span', { className: 'save', role: 'status' }, state.save), h('strong', {}, state.user),
-      h('button', { type: 'button', className: 'btn small', onclick: doLogout }, '로그아웃')]
-    : [h('button', { type: 'button', className: 'btn small', onclick: () => openAuth('login') }, '로그인'),
-      h('button', { type: 'button', className: 'btn small', onclick: () => openAuth('signup') }, '가입')]));
+  for (const box of document.querySelectorAll('.account')) {
+    box.replaceChildren(...(state.user
+      ? [h('span', { className: 'save', role: 'status' }, state.save), h('strong', {}, state.user),
+        h('button', { type: 'button', className: 'btn small', onclick: doLogout }, '로그아웃')]
+      : [h('button', { type: 'button', className: 'btn small', onclick: () => openAuth('login') }, '로그인'),
+        h('button', { type: 'button', className: 'btn small', onclick: () => openAuth('signup') }, '가입')]));
+  }
 }
+
+/** 주소 끝이 #cube면 큐브 화면, 아니면 첫 화면. 뒤로 가기도 그대로 동작합니다. */
+function route() {
+  const cube = location.hash === '#cube';
+  $('home').hidden = cube;
+  $('cube').hidden = !cube;
+  document.title = cube ? '큐브 추천 - TOPGUN 메키' : 'TOPGUN 메키';
+  scrollTo(0, 0);
+}
+addEventListener('hashchange', route);
 
 function renderStats() {
   $('stats').replaceChildren(...STATS.map((s) => h('button', {
@@ -118,22 +130,25 @@ function renderStats() {
   }, s.id, h('small', {}, s.job))));
 }
 
-function pick(entry, index, kind) {
+const RANK_LABELS = ['1순위 · 가장 먼저!', '2순위 · 다음 추천', '3순위 · 그 다음'];
+
+function pick(entry, index) {
   const { item, panel, lines, total } = entry;
   const slot = slotById[item.slot];
   const goal = optionName(targetOption(item.slot, state.stat));
   const below = slot.minGrade && GRADES.indexOf(panel.grade) < GRADES.indexOf(slot.minGrade);
-  return h('article', { className: 'pick' },
-    h('div', { className: 'no' }, String(index + 1)),
-    h('div', { className: 'name' }, item.slot, gradeTag(panel.grade), ' ', h('span', { className: 'memo' }, item.memo)),
-    h('div', { className: 'score' }, `${total}점`),
-    h('div', { className: 'body' },
-      h('ul', { className: 'lines' }, lines.map((l) => h('li', { className: l.points ? '' : 'zero' },
-        h('span', { className: l.off ? 'off' : '' }, optionName(l.option), l.off ? ' (이탈)' : ''),
-        h('b', {}, `+${l.points}`)))),
-      h('p', { className: 'goal' }, below
-        ? `노릴 옵션: ${goal} (${slot.minGrade}부터 점수 인정)`
-        : `노릴 옵션: ${goal}`)));
+  const useful = lines.filter((l) => l.points).length;
+  const off = lines.filter((l) => l.points && l.off).length;
+  return h('article', { className: `pick rank${index + 1}` },
+    h('div', { className: 'row' },
+      h('span', { className: 'pill' }, RANK_LABELS[index]),
+      h('div', { className: 'score' }, `${total}점`, h('small', {}, '낮을수록 시급'))),
+    h('h3', {}, item.slot, gradeTag(panel.grade), item.memo && h('small', {}, item.memo)),
+    h('p', { className: 'sum' }, useful ? `유효 옵션 ${useful}줄${off ? `, 이탈 ${off}줄` : ''}` : '유효 옵션 0줄 (전부 버리는 옵션)'),
+    h('ul', { className: 'lines' }, lines.map((l) => h('li', { className: l.points ? '' : 'zero' },
+      h('span', { className: l.off ? 'off' : '' }, l.off ? '★ ' : '', optionName(l.option)),
+      h('b', {}, `+${l.points}`)))),
+    h('p', { className: 'goal' }, h('span', {}, '노릴 옵션'), h('strong', {}, goal), below && h('small', {}, `${slot.minGrade} 등급부터 점수 인정`)));
 }
 
 function resultList(kind) {
@@ -141,9 +156,10 @@ function resultList(kind) {
   const ranked = rank(state.items, kind, state.stat);
   const waiting = state.items.filter((it) => it[kind].grade !== LOCKED && (!it.slot || !isPanelReady(it[kind]))).length;
   const out = [];
-  if (waiting) out.push(h('p', { className: 'notice' }, `${waiting}개 장비는 확인이 덜 돼서 순위에서 빠졌어요. 아래 '내 장비'에서 채워 주세요.`));
+  if (waiting) out.push(h('p', { className: 'notice' }, `${waiting}개 장비는 확인이 덜 돼서 순위에서 빠졌어요. 아래 장비 목록에서 채워 주세요.`));
   if (!ranked.length) out.push(h('p', { className: 'empty' }, '장비를 올리면 점수가 낮은 부위부터 3개를 골라 드려요.'));
-  return [...out, ...ranked.slice(0, 3).map((r, i) => pick(r, i, kind))];
+  if (ranked.length) out.push(h('div', { className: 'picks' }, ranked.slice(0, 3).map(pick)));
+  return out;
 }
 
 function compareTable() {
@@ -263,7 +279,11 @@ function render() {
   renderAccount();
   renderStats();
   renderResult();
-  $('count').textContent = state.items.length ? `${state.items.length}개` : '';
+  $('count').textContent = `${state.items.length}개 등록됨`;
+  $('stat-now').textContent = state.stat ? `주 스탯 · ${state.stat}%` : '주 스탯 미선택';
+  $('step1').classList.toggle('done', Boolean(state.stat));
+  $('step2').classList.toggle('done', state.items.length > 0);
+  $('step3').classList.toggle('done', Boolean(state.stat) && state.items.some((it) => !todos(it).length));
   $('clear').hidden = !state.items.length;
   $('cards').replaceChildren(...(state.items.length ? state.items.map(card)
     : [h('p', { className: 'empty' }, '스크린샷을 올리거나 부위를 직접 추가해 주세요.')]));
@@ -278,6 +298,7 @@ let pending = 0;
 function addFiles(files) {
   const images = [...files].filter((f) => f.type.startsWith('image/'));
   if (!images.length) return;
+  location.hash = '#cube';
   pending += images.length;
   for (const file of images) queue = queue.then(() => readOne(file));
 }
@@ -424,6 +445,7 @@ async function doLogout() {
   render();
 }
 
+route();
 load(readGuest());
 render();
 account.me().then((r) => { if (r.user) signedIn(r); }).catch(() => { /* 서버가 없어도 추천 기능은 동작합니다. */ });
