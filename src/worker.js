@@ -103,7 +103,7 @@ async function signup(body, request, env, now) {
     `INSERT INTO users (name, name_key, salt, pw_hash, created_at, shared) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(name_key) DO UPDATE SET salt = excluded.salt, pw_hash = excluded.pw_hash, shared = excluded.shared WHERE users.pw_hash IS NULL
      RETURNING id, name, shared`,
-  ).bind(name, nameKey, salt, await sha256(salt + key), now, body.share === true ? 1 : 0).first();
+  ).bind(name, nameKey, salt, await sha256(salt + key), now, body.share === false ? 0 : 1).first();
   if (!user) throw new ApiError(409, '이미 있는 아이디예요.');
   return startSession(env, user, now);
 }
