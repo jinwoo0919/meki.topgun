@@ -65,12 +65,13 @@
 
     <section aria-labelledby="h-gear">
       <div class="row head">
-        <h2 id="h-gear">전체 부위 비교 <small id="count"></small></h2>
+        <h2 id="h-gear"><span id="chart-title"></span> <small id="count"></small></h2>
         <button type="button" class="btn danger" id="clear">전체 비우기</button>
       </div>
-      <p class="hint">막대가 짧을수록 급한 부위예요. 부위를 누르면 옵션을 고치거나 직접 넣을 수 있어요.</p>
+      <p class="hint"><i class="key"></i>주황 막대가 먼저 돌릴 3곳이에요. 막대를 누르면 옵션을 고치고, +를 누르면 직접 넣을 수 있어요.</p>
       <div id="attention"></div>
-      <div class="board" id="board"></div>
+      <div class="kinds" id="kinds" role="group" aria-label="옵션 종류"></div>
+      <div class="chart" id="chart"></div>
     </section>
   </div>
 </main>

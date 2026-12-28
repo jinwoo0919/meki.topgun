@@ -8,7 +8,7 @@
   --line: #c3d0d5;
   --hot: #d23c0f;
   --hot-soft: #ffece5;
-  --cool: #2b7a92;
+  --cool: #00789c;
   --off: #8a5a00;
   font-family: Pretendard, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
   font-size: 17px;
@@ -172,18 +172,28 @@ td.off { color: var(--off); font-weight: 700; }
 .record { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; padding: 14px 20px; border-radius: 14px; }
 .record p { color: var(--muted); font-size: .95rem; }
 
-.board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
-.slot { display: grid; gap: 4px; align-content: start; min-height: 112px; padding: 12px 14px; border: 1px solid transparent; border-radius: 12px; background: var(--card); text-align: left; }
-.slot:hover { border-color: var(--ink); }
-.slot strong { font-size: 1.1rem; }
-.slot.none { border: 1px dashed #8fa3ab; background: none; color: var(--muted); }
-.bar { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 8px; font-size: .92rem; }
-.bar span { color: var(--muted); }
-.bar i { height: 8px; border-radius: 4px; background: #dfe7ea; overflow: hidden; }
-.bar u { display: block; height: 100%; background: var(--cool); }
-.bar b { min-width: 30px; text-align: right; font-variant-numeric: tabular-nums; }
-.bar.hot u { background: var(--hot); }
-.bar.hot b { color: var(--hot); }
+.key { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 3px; background: var(--hot); }
+#kinds { margin: 14px 0 10px; }
+/* 막대그래프. --v는 0~100% 위치, 막대와 눈금이 같은 값을 씁니다. */
+.chart { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 44px 16px 12px 52px; border-radius: 14px; background: var(--card); }
+.axis { position: absolute; inset: 44px 16px auto 52px; height: 260px; pointer-events: none; }
+.axis span { position: absolute; left: 0; right: 0; bottom: var(--v); height: 0; border-top: 1px solid #dfe7ea; color: var(--muted); font-size: .85rem; line-height: 0; text-indent: -36px; }
+.axis span:first-child { border-color: #8fa3ab; }
+.col { position: relative; display: flex; flex-direction: column-reverse; padding: 0; border: 0; border-radius: 8px; background: none; }
+.col .track { position: relative; display: block; height: 260px; }
+.col i { position: absolute; bottom: 0; left: 50%; width: 28px; height: var(--v); margin-left: -14px; border-radius: 4px 4px 0 0; background: var(--cool); }
+.col.hot i { background: var(--hot); }
+.col b { position: absolute; left: 0; right: 0; bottom: calc(var(--v, 0%) + 4px); font-size: .98rem; font-variant-numeric: tabular-nums; }
+.col .name { padding: 8px 0; font-size: .84rem; font-weight: 700; letter-spacing: -.05em; white-space: nowrap; }
+.col.none { color: var(--muted); }
+.col.none .name { font-weight: 500; }
+.col.none b { font-size: 1.3rem; }
+.col:hover .track, .col:focus-visible .track { background: rgb(0 120 156 / .1); }
+.tip { position: absolute; z-index: 1; top: 100%; left: 50%; display: none; padding: 10px 14px; border-radius: 8px; background: var(--ink); color: #fff; font-size: .9rem; text-align: left; white-space: nowrap; transform: translateX(-50%); pointer-events: none; }
+.tip > * { display: block; }
+.col:nth-last-child(-n+3) .tip { left: auto; right: 0; transform: none; }
+.col:nth-child(-n+3) .tip { left: 0; transform: none; }
+.col:hover .tip, .col:focus-visible .tip { display: block; }
 
 .attention { display: grid; gap: 8px; margin-top: 12px; padding: 16px; border-radius: 14px; background: var(--hot-soft); }
 .attention h3 { font-size: 1.1rem; }
@@ -209,9 +219,20 @@ legend { padding: 0; font-size: 1.1rem; font-weight: 700; }
 .line input { width: 22px; height: 22px; accent-color: var(--ink); }
 .remove { margin-top: 16px; }
 
+@media (max-width: 1000px) {
+  .chart { grid-auto-flow: row; padding: 36px 56px 12px 84px; }
+  .axis { inset: 36px 56px 12px 84px; height: auto; }
+  .axis span { top: -20px; bottom: 0; left: var(--v); right: auto; width: 60px; height: auto; margin-left: -30px; border: 0; line-height: 1; text-align: center; text-indent: 0; }
+  .axis span::after { content: ''; position: absolute; top: 20px; bottom: 0; left: 30px; border-left: 1px solid #dfe7ea; }
+  .col { display: block; min-height: 44px; }
+  .col .name { position: absolute; right: 100%; top: 0; padding: 0 12px 0 0; font-size: .95rem; line-height: 44px; }
+  .col .track { height: 44px; }
+  .col i { top: 11px; bottom: auto; left: 0; width: var(--v); height: 22px; margin: 0; border-radius: 0 4px 4px 0; }
+  .col b { left: calc(var(--v, 0%) + 8px); right: auto; bottom: auto; line-height: 44px; }
+  .col .tip { display: none; }
+}
 @media (max-width: 860px) {
   .setup, .picks, .lead { grid-template-columns: minmax(0, 1fr); }
-  .board { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .chips { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 560px) {
@@ -232,6 +253,4 @@ legend { padding: 0; font-size: 1.1rem; font-weight: 700; }
   .n1 h3 { font-size: 1.6rem; }
   .n1 .score, .n1 .no { font-size: 2rem; }
   .who { gap: 10px; }
-  .board { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .slot { padding: 10px 12px; }
 }

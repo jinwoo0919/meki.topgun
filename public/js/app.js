@@ -8,7 +8,7 @@ const KINDS = { pot: '잠재', add: '에디셔널' };
 const TABS = [['pot', '잠재'], ['add', '에디셔널'], ['guild', '길드원 비교'], ['history', '이전 기록'], ['rules', '점수 기준표']];
 const GUEST_KEY = 'topgun-cube:guest';
 
-const state = { stat: null, items: [], tab: 'pot', user: null, shared: false, records: [], save: '' };
+const state = { stat: null, items: [], tab: 'pot', chart: 'pot', user: null, shared: false, records: [], save: '' };
 const guild = { slot: SLOTS[0].id, kind: 'pot', members: null, error: '' };
 let editing = null; // 수정 창에 열린 장비
 let nextUid = 1;
@@ -145,7 +145,7 @@ function pick(entry, index) {
     h('ul', { className: 'lines' }, lines.map((l) => h('li', { className: l.points ? '' : 'zero' },
       h('span', {}, optionName(l.option), l.off && h('em', {}, '이탈')),
       h('b', {}, l.points ? `+${l.points}` : '0')))),
-    h('p', { className: 'goal' }, '노릴 옵션 ', h('strong', {}, goal), below && ` (${slot.minGrade}부터 인정)`),
+    h('p', { className: 'goal' }, '고유옵션 ', h('strong', {}, goal), below && ` (${slot.minGrade}부터 인정)`),
     h('button', { type: 'button', className: 'link compare', onclick: () => { guild.slot = item.slot; guild.kind = state.tab; openTab('guild'); $('tabs').scrollIntoView(); } }, `길드원 ${item.slot} 비교`));
 }
 
@@ -291,7 +291,9 @@ function history() {
 
 function openTab(id) {
   state.tab = id;
+  if (id in KINDS) state.chart = id;
   renderResult();
+  renderChart();
   loadGuild();
 }
 
@@ -323,27 +325,50 @@ function panelEditor(item, kind) {
       h('label', {}, h('input', { type: 'checkbox', checked: line.off, onchange: (e) => { line.off = e.target.checked; changed(); } }), '이탈'))));
 }
 
-const MAX_SCORE = 340; // 1순위 이탈 + 1순위 두 줄. 막대 길이의 기준
+const MAX_SCORE = 420; // 세 줄 모두 1순위 이탈
 
-function scoreRow(item, kind) {
-  const label = h('span', {}, kind === 'pot' ? '잠재' : '에디');
-  if (item[kind].grade === LOCKED) return h('div', { className: 'bar' }, label, h('i'), h('b', {}, LOCKED));
-  if (!isPanelReady(item[kind])) return h('div', { className: 'bar' }, label, h('i'), h('b', { className: 'todo' }, '확인'));
-  if (!state.stat) return h('div', { className: 'bar' }, label, h('i'), h('b', {}, '-'));
-  const { total } = scorePanel(item.slot, item[kind], state.stat);
-  const fill = h('u');
-  fill.style.width = `${Math.min(100, (total / MAX_SCORE) * 100)}%`;
-  const place = rank(state.items, kind, state.stat).slice(0, 3).findIndex((r) => r.item === item);
-  return h('div', { className: `bar${place >= 0 ? ' hot' : ''}` }, label, h('i', {}, fill), h('b', {}, String(total)));
+/** 막대 하나. 넓은 화면에서는 세로, 좁은 화면에서는 가로로 눕습니다. (style.css) */
+function bar(slot, item, max) {
+  if (!item) {
+    return h('button', { type: 'button', className: 'col none', 'aria-label': `${slot.id} 직접 넣기`, onclick: () => edit(null, slot.id) },
+      h('span', { className: 'name' }, slot.id), h('span', { className: 'track' }, h('b', {}, '+')));
+  }
+  const kind = state.chart;
+  const panel = item[kind];
+  const ready = isPanelReady(panel);
+  const total = ready && state.stat ? scorePanel(slot.id, panel, state.stat).total : null;
+  const text = total ?? (panel.grade === LOCKED ? LOCKED : ready ? '-' : '확인');
+  const place = total === null ? -1 : rank(state.items, kind, state.stat).slice(0, 3).findIndex((r) => r.item === item);
+  const el = h('button', { type: 'button', className: `col${place >= 0 ? ' hot' : ''}`, 'aria-label': `${slot.id} ${KINDS[kind]} ${text}${total === null ? '' : '점'}, 고치기`, onclick: () => edit(item) },
+    h('span', { className: 'name' }, slot.id),
+    h('span', { className: 'track' }, h('i'), h('b', { className: ready || panel.grade === LOCKED ? '' : 'todo' }, String(text))),
+    ready && h('span', { className: 'tip' }, h('strong', {}, `${slot.id} ${panel.grade}`), panel.lines.map((l) => h('span', {}, `${optionName(l.option)}${l.off ? ' (이탈)' : ''}`))));
+  el.style.setProperty('--v', `${((total ?? 0) / max) * 100}%`);
+  return el;
 }
 
-function tile(slot) {
-  const items = state.items.filter((it) => it.slot === slot.id);
-  if (!items.length) {
-    return [h('button', { type: 'button', className: 'slot none', onclick: () => edit(null, slot.id) }, h('strong', {}, slot.id), h('span', {}, '+ 직접 넣기'))];
+function chart() {
+  const kind = state.chart;
+  const scores = state.stat ? rank(state.items, kind, state.stat).map((r) => r.total) : [];
+  const max = Math.max(300, Math.ceil(Math.max(0, ...scores) / 100) * 100);
+  const axis = h('div', { className: 'axis', 'aria-hidden': 'true' });
+  for (let at = 0; at <= max; at += 100) {
+    const tick = h('span', {}, String(at));
+    tick.style.setProperty('--v', `${(at / max) * 100}%`);
+    axis.append(tick);
   }
-  return items.map((item) => h('button', { type: 'button', className: 'slot', onclick: () => edit(item) },
-    h('strong', {}, slot.id), scoreRow(item, 'pot'), scoreRow(item, 'add')));
+  return [axis, ...SLOTS.flatMap((slot) => {
+    const items = state.items.filter((it) => it.slot === slot.id);
+    return (items.length ? items : [null]).map((item) => bar(slot, item, max));
+  })];
+}
+
+function renderChart() {
+  $('chart-title').textContent = `장비별 ${KINDS[state.chart]} 수치`;
+  $('kinds').replaceChildren(...Object.entries(KINDS).map(([id, label]) => h('button', {
+    type: 'button', 'aria-pressed': String(state.chart === id), onclick: () => { state.chart = id; render(); },
+  }, label)));
+  $('chart').replaceChildren(...chart());
 }
 
 function attention() {
@@ -419,7 +444,7 @@ function render() {
   $('count').textContent = state.items.length ? `${state.items.length}개 등록` : '';
   $('clear').hidden = !state.items.length;
   $('attention').replaceChildren(...attention());
-  $('board').replaceChildren(...SLOTS.flatMap(tile));
+  renderChart();
   $('editor').replaceChildren(...(editing ? editorBody(editing) : []));
   if (at >= 0) controls()[at]?.focus({ preventScroll: true });
 }
@@ -487,7 +512,7 @@ $('copy').addEventListener('click', async () => {
   const lines = Object.entries(KINDS).flatMap(([kind, label]) => [
     `[${label}]`,
     ...(state.stat ? rank(state.items, kind, state.stat).slice(0, 3) : [])
-      .map((r, i) => `${i + 1}. ${r.item.slot} ${r.panel.grade} ${r.total}점, 노릴 옵션 ${optionName(targetOption(r.item.slot, state.stat))}`),
+      .map((r, i) => `${i + 1}. ${r.item.slot} ${r.panel.grade} ${r.total}점, 고유옵션 ${optionName(targetOption(r.item.slot, state.stat))}`),
   ]);
   try {
     await navigator.clipboard.writeText([`큐브 추천 (${state.stat ?? '스탯 미선택'})`, ...lines].join('\n'));
