@@ -509,7 +509,7 @@ function openAuth(mode) {
   $('auth-title').textContent = join ? '가입' : '로그인';
   $('auth-submit').textContent = join ? '가입하기' : '로그인';
   $('auth-switch').textContent = join ? '이미 계정이 있어요' : '처음이에요, 가입할래요';
-  $('auth-hint').textContent = join ? '비밀번호는 8자 이상이에요. 게임이나 다른 곳에서 쓰는 비밀번호는 쓰지 마세요.' : '';
+  $('auth-hint').textContent = join ? '비밀번호는 4자 이상이에요. 게임이나 다른 곳에서 쓰는 비밀번호는 쓰지 마세요.' : '';
   $('auth-error').textContent = '';
   $('code-field').hidden = !join;
   $('share-field').hidden = !join;
