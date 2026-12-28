@@ -13,7 +13,7 @@
 <body>
 <header class="top">
   <div class="wrap row">
-    <a class="brand" href="#"><svg class="wings" viewBox="0 0 120 40" aria-hidden="true"><path d="M60 3 74 11v17l-14 9-14-9V11z"/><path class="w" d="M42 13H4l7 6h31zM42 21H14l7 6h21zM42 29H25l6 5h11zM78 13h38l-7 6H78zM78 21h28l-7 6H78zM78 29h17l-6 5H78z"/></svg><span>TOPGUN 메키</span></a>
+    <a class="brand" href="#"><img src="mark.svg" alt="" width="45" height="42"><span>TOPGUN 메키</span></a>
     <div class="account"></div>
   </div>
 </header>
@@ -29,6 +29,10 @@
       </div>
       <div id="glance"></div>
     </section>
+    <a class="menu" href="#guild">
+      <span><strong>길드원 비교</strong>같은 부위의 잠재를 길드원끼리 견줘 봐요.</span>
+      <b aria-hidden="true">›</b>
+    </a>
     <p class="soon"><strong>준비 중인 메뉴</strong>새 기능이 정해지면 이 자리에 추가돼요.</p>
   </div>
 
@@ -69,6 +73,11 @@
       <div class="board" id="board"></div>
     </section>
   </div>
+
+  <div id="guild" hidden>
+    <h1>길드원 비교</h1>
+    <div id="guild-body"></div>
+  </div>
 </main>
 
 <dialog id="editor" aria-label="장비 수정"></dialog>
@@ -79,6 +88,7 @@
     <label>아이디<input name="id" autocomplete="username" required minlength="2" maxlength="20"></label>
     <label>비밀번호<input name="pw" type="password" required minlength="8" maxlength="100"></label>
     <label id="code-field">길드 가입 코드<input name="code" autocomplete="off" maxlength="100"></label>
+    <label id="share-field" class="check"><input name="share" type="checkbox" checked>내 장비 잠재를 길드원에게 보여주기</label>
     <p class="hint" id="auth-hint"></p>
     <p class="error" id="auth-error" role="alert"></p>
     <button type="submit" class="btn primary" id="auth-submit"></button>

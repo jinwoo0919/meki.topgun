@@ -8,7 +8,8 @@ const KINDS = { pot: '잠재', add: '에디셔널' };
 const TABS = [['pot', '잠재 옵션'], ['add', '에디셔널'], ['history', '이전 기록'], ['rules', '점수 기준표']];
 const GUEST_KEY = 'topgun-cube:guest';
 
-const state = { stat: null, items: [], tab: 'pot', user: null, records: [], save: '' };
+const state = { stat: null, items: [], tab: 'pot', user: null, shared: false, records: [], save: '' };
+const guild = { slot: SLOTS[0].id, kind: 'pot', members: null, error: '' };
 let editing = null; // 수정 창에 열린 장비
 let nextUid = 1;
 
@@ -113,13 +114,13 @@ function renderAccount() {
   }
 }
 
-/** 주소 끝이 #cube면 큐브 화면, 아니면 첫 화면. 뒤로 가기도 그대로 동작합니다. */
+/** 주소 끝의 #cube, #guild로 화면을 고릅니다. 뒤로 가기도 그대로 동작합니다. */
 function route() {
-  const cube = location.hash === '#cube';
-  $('home').hidden = cube;
-  $('cube').hidden = !cube;
-  document.title = cube ? '큐브 추천 - TOPGUN 메키' : 'TOPGUN 메키';
+  const page = { '#cube': 'cube', '#guild': 'guild' }[location.hash] ?? 'home';
+  for (const id of ['home', 'cube', 'guild']) $(id).hidden = id !== page;
+  document.title = { home: '', cube: '큐브 추천 - ', guild: '길드원 비교 - ' }[page] + 'TOPGUN 메키';
   scrollTo(0, 0);
+  loadGuild();
 }
 addEventListener('hashchange', route);
 
@@ -143,7 +144,8 @@ function pick(entry, index) {
     h('ul', { className: 'lines' }, lines.map((l) => h('li', { className: l.points ? '' : 'zero' },
       h('span', {}, optionName(l.option), l.off && h('em', {}, '이탈')),
       h('b', {}, l.points ? `+${l.points}` : '0')))),
-    h('p', { className: 'goal' }, '노릴 옵션 ', h('strong', {}, goal), below && ` (${slot.minGrade}부터 인정)`));
+    h('p', { className: 'goal' }, '노릴 옵션 ', h('strong', {}, goal), below && ` (${slot.minGrade}부터 인정)`),
+    h('a', { className: 'compare', href: '#guild', onclick: () => { guild.slot = item.slot; guild.kind = state.tab; } }, `길드원 ${item.slot} 비교`));
 }
 
 function resultList(kind) {
@@ -155,6 +157,91 @@ function resultList(kind) {
   if (!ranked.length) out.push(h('p', { className: 'empty' }, '장비를 올리면 점수가 낮은 부위부터 3개를 골라 드려요.'));
   if (ranked.length) out.push(h('div', { className: 'picks' }, ranked.slice(0, 3).map(pick)));
   return out;
+}
+
+/* ---------- 길드원 비교 ---------- */
+
+async function loadGuild() {
+  if (location.hash !== '#guild') return;
+  const { slot } = guild;
+  const owner = state.user;
+  Object.assign(guild, { members: null, error: '' });
+  renderGuild();
+  if (!owner) return;
+  const result = await account.guildSlot(slot).catch((e) => ({ error: e.message }));
+  // 기다리는 사이에 다른 부위를 눌렀거나 로그아웃했으면 늦게 온 답은 버립니다.
+  if (slot !== guild.slot || owner !== state.user) return;
+  Object.assign(guild, { members: result.members ?? null, error: result.error ?? '' });
+  renderGuild();
+}
+
+function guildRow(row, place) {
+  const fill = h('u');
+  fill.style.width = `${Math.min(100, (row.total / MAX_SCORE) * 100)}%`;
+  return h('li', { className: row.mine ? 'mine' : '' },
+    h('span', { className: 'no' }, String(place)),
+    h('div', {},
+      h('p', {}, h('strong', {}, row.name), row.mine && h('em', {}, '나'), gradeTag(row.panel.grade), h('small', {}, row.day ? `${row.stat}, ${row.day} 기록` : row.stat)),
+      h('p', { className: 'opts' }, row.lines.map((l) => h('span', { className: l.points ? '' : 'zero' }, optionName(l.option), l.off && h('em', {}, '이탈')))),
+      h('i', {}, fill)),
+    h('strong', { className: 'score' }, String(row.total), h('small', {}, '점')));
+}
+
+function guildList() {
+  const { slot, kind } = guild;
+  if (guild.error) return [h('div', { className: 'empty' }, h('p', {}, guild.error), h('button', { type: 'button', className: 'link', onclick: loadGuild }, '다시 불러오기'))];
+  if (!guild.members) return [h('p', { className: 'empty' }, '불러오는 중이에요.')];
+  // 직업이 달라도 견줄 수 있게, 점수는 각자의 주 스탯으로 매깁니다.
+  const rows = [
+    ...guild.members.map((m) => ({ ...m, mine: false, panel: m[kind] })),
+    ...state.items.filter((it) => it.slot === slot).slice(0, 1).map((it) => ({ name: state.user, mine: true, stat: state.stat, panel: it[kind] })),
+  ].filter((r) => r.stat && isPanelReady(r.panel))
+    .map((r) => ({ ...r, ...scorePanel(slot, r.panel, r.stat) }))
+    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'ko'));
+  const place = (r) => rows.findIndex((o) => o.total === r.total) + 1; // 점수가 같으면 같은 등수
+  const mine = rows.find((r) => r.mine);
+  const others = rows.some((r) => !r.mine);
+  return [
+    h('p', { className: 'place' }, mine
+      ? (others ? [`내 ${slot}: ${rows.length}명 중 `, h('strong', {}, `${place(mine)}위`)] : `아직 ${slot} 잠재를 공개한 다른 길드원이 없어요.`)
+      : `내 ${slot}의 ${KINDS[kind]} 옵션을 큐브 추천 화면에 넣으면 내 등수도 보여요.`),
+    rows.length > 0 && h('ol', { className: 'members' }, rows.map((r) => guildRow(r, place(r)))),
+    !mine && !others && h('p', { className: 'empty' }, `아직 ${slot} 기록이 없어요.`),
+  ].filter(Boolean);
+}
+
+function renderGuild() {
+  if (!state.user) {
+    $('guild-body').replaceChildren(h('div', { className: 'empty' }, h('p', {}, '로그인한 길드원만 볼 수 있어요.'),
+      h('button', { type: 'button', className: 'btn primary', onclick: () => openAuth('login') }, '로그인')));
+    return;
+  }
+  const keep = document.activeElement?.closest?.('#guild-body') && document.activeElement.dataset.key;
+  const button = (key, label, on, onclick) => {
+    const el = h('button', { type: 'button', 'aria-pressed': String(on), onclick }, label);
+    el.dataset.key = key;
+    return el;
+  };
+  $('guild-body').replaceChildren(
+    h('label', { className: 'share' }, h('input', { type: 'checkbox', checked: state.shared, onchange: toggleShare }),
+      h('span', {}, h('strong', {}, '내 장비 잠재를 길드원에게 보여주기'),
+        h('small', {}, state.shared ? '길드원이 내 아이디, 주 스탯, 최근 잠재 옵션을 볼 수 있어요. 메모는 보이지 않아요.' : '지금은 꺼져 있어서 길드원에게 내 장비가 보이지 않아요.'))),
+    h('div', { className: 'chips', role: 'group', 'aria-label': '부위' }, SLOTS.map((s) => button(s.id, s.id, s.id === guild.slot, () => { guild.slot = s.id; loadGuild(); }))),
+    h('div', { className: 'tabs', role: 'group', 'aria-label': '옵션 종류' }, TABS.slice(0, 2).map(([id, label]) => button(id, label, id === guild.kind, () => { guild.kind = id; renderGuild(); }))),
+    ...guildList());
+  if (keep) $('guild-body').querySelector(`[data-key="${keep}"]`)?.focus({ preventScroll: true });
+}
+
+async function toggleShare(e) {
+  const box = e.target;
+  box.disabled = true;
+  try {
+    state.shared = (await account.setShared(box.checked)).shared;
+    renderGuild();
+  } catch (err) {
+    guild.error = err.message;
+    renderGuild();
+  }
 }
 
 function rulesTable() {
@@ -425,6 +512,7 @@ function openAuth(mode) {
   $('auth-hint').textContent = join ? '비밀번호는 8자 이상이에요. 게임이나 다른 곳에서 쓰는 비밀번호는 쓰지 마세요.' : '';
   $('auth-error').textContent = '';
   $('code-field').hidden = !join;
+  $('share-field').hidden = !join;
   form.id.placeholder = join ? '인게임 닉네임 추천' : '';
   form.code.required = join;
   form.pw.autocomplete = join ? 'new-password' : 'current-password';
@@ -435,12 +523,12 @@ $('auth-switch').addEventListener('click', () => openAuth(authMode === 'login' ?
 $('auth-close').addEventListener('click', () => $('auth').close());
 $('auth-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const { id, pw, code } = e.target;
+  const { id, pw, code, share } = e.target;
   $('auth-submit').disabled = true;
   $('auth-error').textContent = '';
   try {
     const result = authMode === 'signup'
-      ? await account.signup(id.value, pw.value, code.value)
+      ? await account.signup(id.value, pw.value, code.value, share.checked)
       : await account.login(id.value, pw.value);
     pw.value = '';
     $('auth').close();
@@ -452,8 +540,9 @@ $('auth-form').addEventListener('submit', async (e) => {
   }
 });
 
-function signedIn({ user, records }) {
+function signedIn({ user, shared, records }) {
   state.user = user;
+  state.shared = shared;
   state.records = records;
   state.save = '';
   if (records.length) {
@@ -465,14 +554,16 @@ function signedIn({ user, records }) {
     if (state.items.length || state.stat) changed();
     else render();
   }
+  loadGuild();
 }
 
 async function doLogout() {
   await flush();
   try { await account.logout(); } catch (e) { setSave(e.message); return; }
-  Object.assign(state, { user: null, records: [], save: '' });
+  Object.assign(state, { user: null, shared: false, records: [], save: '' });
   load(readGuest());
   render();
+  loadGuild();
 }
 
 route();

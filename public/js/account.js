@@ -27,7 +27,9 @@ async function call(method, path, body, extra = {}) {
 }
 
 export const me = () => call('GET', 'me');
-export const signup = async (id, pw, code) => call('POST', 'signup', { id, key: await deriveKey(id, pw), code });
+export const signup = async (id, pw, code, share) => call('POST', 'signup', { id, key: await deriveKey(id, pw), code, share });
 export const login = async (id, pw) => call('POST', 'login', { id, key: await deriveKey(id, pw) });
 export const logout = () => call('POST', 'logout', {});
+export const setShared = (shared) => call('PUT', 'share', { shared });
+export const guildSlot = (slot) => call('GET', `guild?slot=${encodeURIComponent(slot)}`);
 export const saveRecord = (data, extra) => call('PUT', 'record', data, extra);

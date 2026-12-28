@@ -1,3 +1,4 @@
+import { slotById } from '../public/js/data.js';
 import { validateData } from './validate.js';
 
 const SESSION_DAYS = 30;
@@ -69,8 +70,14 @@ async function currentUser(request, env, now) {
   const token = readToken(request);
   if (!token) return null;
   return env.DB.prepare(
-    'SELECT u.id, u.name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?',
+    'SELECT u.id, u.name, u.shared FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?',
   ).bind(await sha256(token), now).first();
+}
+
+async function requireUser(request, env, now) {
+  const user = await currentUser(request, env, now);
+  if (!user) throw new ApiError(401, '다시 로그인해 주세요.');
+  return user;
 }
 
 async function profile(env, user) {
@@ -79,6 +86,7 @@ async function profile(env, user) {
   ).bind(user.id, MAX_RECORDS).all();
   return {
     user: user.name,
+    shared: user.shared === 1,
     records: results.map((r) => ({ day: r.day, updatedAt: r.updated_at, ...JSON.parse(r.data) })),
   };
 }
@@ -92,10 +100,10 @@ async function signup(body, request, env, now) {
 
   const salt = randomHex(16);
   const user = await env.DB.prepare(
-    `INSERT INTO users (name, name_key, salt, pw_hash, created_at) VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(name_key) DO UPDATE SET salt = excluded.salt, pw_hash = excluded.pw_hash WHERE users.pw_hash IS NULL
-     RETURNING id, name`,
-  ).bind(name, nameKey, salt, await sha256(salt + key), now).first();
+    `INSERT INTO users (name, name_key, salt, pw_hash, created_at, shared) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(name_key) DO UPDATE SET salt = excluded.salt, pw_hash = excluded.pw_hash, shared = excluded.shared WHERE users.pw_hash IS NULL
+     RETURNING id, name, shared`,
+  ).bind(name, nameKey, salt, await sha256(salt + key), now, body.share === true ? 1 : 0).first();
   if (!user) throw new ApiError(409, '이미 있는 아이디예요.');
   return startSession(env, user, now);
 }
@@ -106,7 +114,7 @@ async function login(body, request, env, now) {
   const ip = request.headers.get('cf-connecting-ip');
   await throttle(env, `login-ip:${ip}`, 60, 15 * 60e3, now);
   await throttle(env, `login:${nameKey}:${ip}`, 10, 15 * 60e3, now);
-  const user = await env.DB.prepare('SELECT id, name, salt, pw_hash FROM users WHERE name_key = ?').bind(nameKey).first();
+  const user = await env.DB.prepare('SELECT id, name, shared, salt, pw_hash FROM users WHERE name_key = ?').bind(nameKey).first();
   const ok = await sameText(await sha256((user?.salt ?? 'none') + key), user?.pw_hash ?? 'none');
   if (!ok) throw new ApiError(401, '아이디 또는 비밀번호가 맞지 않아요.');
   return startSession(env, user, now);
@@ -129,6 +137,29 @@ async function saveRecord(body, env, user, now) {
   return json({ day, updatedAt: now });
 }
 
+/** 공개한 길드원들의 최근 기록에서 한 부위만 꺼냅니다. 메모는 보내지 않습니다. */
+async function guildSlot(slot, env, user) {
+  if (!Object.hasOwn(slotById, slot ?? '')) throw new ApiError(400, '없는 부위예요.');
+  const { results } = await env.DB.prepare(
+    `SELECT u.name, r.day, json_extract(r.data, '$.stat') AS stat,
+            json_extract(i.value, '$.pot') AS pot, json_extract(i.value, '$.add') AS addi
+     FROM users u
+     JOIN records r ON r.user_id = u.id AND r.day = (SELECT MAX(day) FROM records WHERE user_id = u.id)
+     JOIN json_each(r.data, '$.items') i
+     WHERE u.shared = 1 AND u.id <> ? AND json_extract(i.value, '$.slot') = ?
+     LIMIT 300`,
+  ).bind(user.id, slot).all();
+  return json({
+    members: results.map((r) => ({ name: r.name, day: r.day, stat: r.stat, pot: JSON.parse(r.pot), add: JSON.parse(r.addi) })),
+  });
+}
+
+async function setShared(body, env, user) {
+  if (typeof body.shared !== 'boolean') throw new ApiError(400, '잘못된 요청이에요.');
+  await env.DB.prepare('UPDATE users SET shared = ? WHERE id = ?').bind(body.shared ? 1 : 0, user.id).run();
+  return json({ shared: body.shared });
+}
+
 async function readBody(request) {
   // JSON 요청만 받으면 다른 사이트의 폼으로는 요청을 위조할 수 없습니다.
   if (!request.headers.get('content-type')?.startsWith('application/json')) throw new ApiError(415, '잘못된 요청이에요.');
@@ -142,7 +173,7 @@ async function readBody(request) {
 }
 
 async function handle(request, env) {
-  const { pathname } = new URL(request.url);
+  const { pathname, searchParams } = new URL(request.url);
   const route = `${request.method} ${pathname}`;
   const now = Date.now();
 
@@ -155,9 +186,12 @@ async function handle(request, env) {
   if (route === 'POST /api/logout') { await readBody(request); return logout(request, env); }
   if (route === 'PUT /api/record') {
     const body = await readBody(request);
-    const user = await currentUser(request, env, now);
-    if (!user) throw new ApiError(401, '다시 로그인해 주세요.');
-    return saveRecord(body, env, user, now);
+    return saveRecord(body, env, await requireUser(request, env, now), now);
+  }
+  if (route === 'GET /api/guild') return guildSlot(searchParams.get('slot'), env, await requireUser(request, env, now));
+  if (route === 'PUT /api/share') {
+    const body = await readBody(request);
+    return setShared(body, env, await requireUser(request, env, now));
   }
   throw new ApiError(404, '없는 주소예요.');
 }
