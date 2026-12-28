@@ -5,11 +5,11 @@ import * as account from './account.js';
 
 const $ = (id) => document.getElementById(id);
 const KINDS = { pot: '잠재', add: '에디셔널' };
-const TABS = [['pot', '잠재 옵션 1~3위'], ['add', '에디셔널 1~3위'], ['all', '전체 부위 비교'], ['rules', '기준표·점수표'], ['history', '이전 기록']];
+const TABS = [['pot', '잠재 옵션'], ['add', '에디셔널'], ['history', '이전 기록'], ['rules', '점수 기준표']];
 const GUEST_KEY = 'topgun-cube:guest';
 
 const state = { stat: null, items: [], tab: 'pot', user: null, records: [], save: '' };
-const open = new Set();
+let editing = null; // 수정 창에 열린 장비
 let nextUid = 1;
 
 /** 문자열은 항상 텍스트로 넣어 메모·아이디에 태그가 있어도 안전합니다. */
@@ -42,7 +42,7 @@ const pack = () => ({
 
 function load(data) {
   for (const it of state.items) if (it.image) URL.revokeObjectURL(it.image);
-  open.clear();
+  editing = null;
   state.stat = data?.stat ?? null;
   state.items = structuredClone(data?.items ?? []).map(makeItem);
 }
@@ -107,9 +107,9 @@ function renderAccount() {
   for (const box of document.querySelectorAll('.account')) {
     box.replaceChildren(...(state.user
       ? [h('span', { className: 'save', role: 'status' }, state.save), h('strong', {}, state.user),
-        h('button', { type: 'button', className: 'btn small', onclick: doLogout }, '로그아웃')]
-      : [h('button', { type: 'button', className: 'btn small', onclick: () => openAuth('login') }, '로그인'),
-        h('button', { type: 'button', className: 'btn small', onclick: () => openAuth('signup') }, '가입')]));
+        h('button', { type: 'button', className: 'btn', onclick: doLogout }, '로그아웃')]
+      : [h('button', { type: 'button', className: 'btn', onclick: () => openAuth('login') }, '로그인'),
+        h('button', { type: 'button', className: 'btn', onclick: () => openAuth('signup') }, '가입')]));
   }
 }
 
@@ -130,25 +130,20 @@ function renderStats() {
   }, s.id, h('small', {}, s.job))));
 }
 
-const RANK_LABELS = ['1순위 · 가장 먼저!', '2순위 · 다음 추천', '3순위 · 그 다음'];
-
 function pick(entry, index) {
   const { item, panel, lines, total } = entry;
   const slot = slotById[item.slot];
   const goal = optionName(targetOption(item.slot, state.stat));
   const below = slot.minGrade && GRADES.indexOf(panel.grade) < GRADES.indexOf(slot.minGrade);
-  const useful = lines.filter((l) => l.points).length;
-  const off = lines.filter((l) => l.points && l.off).length;
-  return h('article', { className: `pick rank${index + 1}` },
-    h('div', { className: 'row' },
-      h('span', { className: 'pill' }, RANK_LABELS[index]),
-      h('div', { className: 'score' }, `${total}점`, h('small', {}, '낮을수록 시급'))),
-    h('h3', {}, item.slot, gradeTag(panel.grade), item.memo && h('small', {}, item.memo)),
-    h('p', { className: 'sum' }, useful ? `유효 옵션 ${useful}줄${off ? `, 이탈 ${off}줄` : ''}` : '유효 옵션 0줄 (전부 버리는 옵션)'),
+  return h('article', { className: `pick n${index + 1}` },
+    h('div', { className: 'who' },
+      h('span', { className: 'no' }, String(index + 1), h('small', {}, '순위')),
+      h('div', {}, h('h3', {}, item.slot), gradeTag(panel.grade), item.memo && h('small', {}, ` ${item.memo}`)),
+      h('strong', { className: 'score' }, String(total), h('small', {}, '점'))),
     h('ul', { className: 'lines' }, lines.map((l) => h('li', { className: l.points ? '' : 'zero' },
-      h('span', { className: l.off ? 'off' : '' }, l.off ? '★ ' : '', optionName(l.option)),
-      h('b', {}, `+${l.points}`)))),
-    h('p', { className: 'goal' }, h('span', {}, '노릴 옵션'), h('strong', {}, goal), below && h('small', {}, `${slot.minGrade} 등급부터 점수 인정`)));
+      h('span', {}, optionName(l.option), l.off && h('em', {}, '이탈')),
+      h('b', {}, l.points ? `+${l.points}` : '0')))),
+    h('p', { className: 'goal' }, '노릴 옵션 ', h('strong', {}, goal), below && ` (${slot.minGrade}부터 인정)`));
 }
 
 function resultList(kind) {
@@ -156,25 +151,10 @@ function resultList(kind) {
   const ranked = rank(state.items, kind, state.stat);
   const waiting = state.items.filter((it) => it[kind].grade !== LOCKED && (!it.slot || !isPanelReady(it[kind]))).length;
   const out = [];
-  if (waiting) out.push(h('p', { className: 'notice' }, `${waiting}개 장비는 확인이 덜 돼서 순위에서 빠졌어요. 아래 장비 목록에서 채워 주세요.`));
+  if (waiting) out.push(h('p', { className: 'notice' }, `${waiting}개 장비는 확인이 덜 돼서 순위에서 빠졌어요. 아래 '확인이 필요한 장비'에서 채워 주세요.`));
   if (!ranked.length) out.push(h('p', { className: 'empty' }, '장비를 올리면 점수가 낮은 부위부터 3개를 골라 드려요.'));
   if (ranked.length) out.push(h('div', { className: 'picks' }, ranked.slice(0, 3).map(pick)));
   return out;
-}
-
-function compareTable() {
-  if (!state.stat || !state.items.length) return [h('p', { className: 'empty' }, '주 스탯을 고르고 장비를 올려 주세요.')];
-  const cell = (item, kind) => {
-    const p = item[kind];
-    if (p.grade === LOCKED) return h('td', {}, gradeTag(LOCKED));
-    if (!item.slot || !isPanelReady(p)) return h('td', { className: 'todo' }, '확인 필요');
-    return h('td', { className: 'num' }, `${scorePanel(item.slot, p, state.stat).total}점`, gradeTag(p.grade));
-  };
-  const order = (it) => (it.slot ? SLOTS.findIndex((s) => s.id === it.slot) : 99);
-  return [h('div', { className: 'scroll' }, h('table', {},
-    h('thead', {}, h('tr', {}, ['부위', '잠재', '에디셔널'].map((t) => h('th', {}, t)))),
-    h('tbody', {}, [...state.items].sort((a, b) => order(a) - order(b)).map((it) => h('tr', {},
-      h('td', {}, it.slot ?? '부위 미선택'), cell(it, 'pot'), cell(it, 'add'))))))];
 }
 
 function rulesTable() {
@@ -209,7 +189,7 @@ function history() {
       h('div', {}, h('strong', {}, r.day),
         h('p', {}, `${r.stat ?? '스탯 미선택'}, 장비 ${r.items.length}개, 1순위 잠재 ${top('pot')} / 에디셔널 ${top('add')}`)),
       h('button', {
-        type: 'button', className: 'btn small',
+        type: 'button', className: 'btn',
         onclick: async () => {
           if (!(await ask(`${r.day} 기록을 불러올까요? 지금 화면의 내용은 이 기록으로 바뀌고 오늘 기록으로 저장돼요.`, '불러오기'))) return;
           load(r);
@@ -225,7 +205,7 @@ function renderResult() {
     type: 'button', role: 'tab', 'aria-selected': String(state.tab === id),
     onclick: () => { state.tab = id; renderResult(); },
   }, label)));
-  const view = { pot: () => resultList('pot'), add: () => resultList('add'), all: compareTable, rules: rulesTable, history }[state.tab];
+  const view = { pot: () => resultList('pot'), add: () => resultList('add'), rules: rulesTable, history }[state.tab];
   $('result').replaceChildren(...view());
   $('copy').hidden = !(state.tab in KINDS);
 }
@@ -247,46 +227,104 @@ function panelEditor(item, kind) {
       h('label', {}, h('input', { type: 'checkbox', checked: line.off, onchange: (e) => { line.off = e.target.checked; changed(); } }), '이탈'))));
 }
 
-function card(item) {
+const MAX_SCORE = 340; // 1순위 이탈 + 1순위 두 줄. 막대 길이의 기준
+
+function scoreRow(item, kind) {
+  const label = h('span', {}, kind === 'pot' ? '잠재' : '에디');
+  if (item[kind].grade === LOCKED) return h('div', { className: 'bar' }, label, h('i'), h('b', {}, LOCKED));
+  if (!isPanelReady(item[kind])) return h('div', { className: 'bar' }, label, h('i'), h('b', { className: 'todo' }, '확인'));
+  if (!state.stat) return h('div', { className: 'bar' }, label, h('i'), h('b', {}, '-'));
+  const { total } = scorePanel(item.slot, item[kind], state.stat);
+  const fill = h('u');
+  fill.style.width = `${Math.min(100, (total / MAX_SCORE) * 100)}%`;
+  const place = rank(state.items, kind, state.stat).slice(0, 3).findIndex((r) => r.item === item);
+  return h('div', { className: `bar${place >= 0 ? ' hot' : ''}` }, label, h('i', {}, fill), h('b', {}, String(total)));
+}
+
+function tile(slot) {
+  const items = state.items.filter((it) => it.slot === slot.id);
+  if (!items.length) {
+    return [h('button', { type: 'button', className: 'slot none', onclick: () => edit(null, slot.id) }, h('strong', {}, slot.id), h('span', {}, '+ 직접 넣기'))];
+  }
+  return items.map((item) => h('button', { type: 'button', className: 'slot', onclick: () => edit(item) },
+    h('strong', {}, slot.id), scoreRow(item, 'pot'), scoreRow(item, 'add')));
+}
+
+function attention() {
+  const list = state.items.filter((it) => todos(it).length);
+  if (!list.length) return [];
+  return [h('div', { className: 'attention' },
+    h('h3', {}, `확인이 필요한 장비 ${list.length}개`),
+    list.map((it) => h('button', { type: 'button', className: 'fix', onclick: () => edit(it) },
+      it.image && h('img', { src: it.image, alt: '' }),
+      h('span', {}, h('strong', {}, it.slot ?? '부위를 골라 주세요'), h('small', {}, `확인할 것: ${todos(it).join(', ')}`)))))];
+}
+
+const isBlank = (it) => !it.image && !it.memo && Object.keys(KINDS).every((k) => !it[k].grade && it[k].lines.every((l) => !l.option));
+
+function edit(item, slot) {
+  editing = item ?? makeItem({ slot });
+  if (!item) state.items.push(editing);
+  render();
+  $('editor').showModal();
+}
+
+$('editor').addEventListener('close', () => {
+  // 빈 칸을 눌렀다가 아무것도 넣지 않고 닫으면 없던 일로 합니다.
+  if (editing && isBlank(editing)) state.items = state.items.filter((it) => it !== editing);
+  editing = null;
+  render();
+});
+
+function editorBody(item) {
   const todo = todos(item);
-  const points = (kind) => (item[kind].grade === LOCKED ? LOCKED : `${scorePanel(item.slot, item[kind], state.stat).total}점`);
-  const el = h('details', { className: 'card', open: open.has(item.uid) },
-    h('summary', {}, h('strong', {}, item.slot ?? '부위를 골라 주세요'),
-      todo.length ? h('span', { className: 'todo' }, `확인: ${todo.join(', ')}`)
-        : state.stat && h('span', { className: 'pts' }, `잠재 ${points('pot')} / 에디 ${points('add')}`)),
-    h('div', { className: 'edit' },
-      item.image && h('img', { src: item.image, alt: '올린 스크린샷' }),
-      h('div', { className: 'fields' },
-        h('label', {}, '부위', select(item.slot, SLOTS.map((s) => [s.id, s.id]), '부위 선택', (v) => { item.slot = v; changed(); }, '부위')),
-        h('label', {}, '메모', h('input', { value: item.memo, maxLength: 30, placeholder: '장비 이름 등', onchange: (e) => { item.memo = e.target.value; changed(); } }))),
-      panelEditor(item, 'pot'), panelEditor(item, 'add'),
-      h('button', {
-        type: 'button', className: 'btn small quiet remove',
-        onclick: () => {
-          if (item.image) URL.revokeObjectURL(item.image);
-          state.items = state.items.filter((o) => o !== item);
-          changed();
-        },
-      }, '이 장비 지우기')));
-  el.addEventListener('toggle', () => (el.open ? open.add(item.uid) : open.delete(item.uid)));
-  return el;
+  return [
+    h('div', { className: 'row' }, h('h2', {}, item.slot ?? '장비 수정'),
+      h('button', { type: 'button', className: 'btn primary', onclick: () => $('editor').close() }, '완료')),
+    todo.length > 0 && h('p', { className: 'todo' }, `확인할 것: ${todo.join(', ')}`),
+    item.image && h('img', { src: item.image, alt: '올린 스크린샷' }),
+    h('div', { className: 'fields' },
+      h('label', {}, '부위', select(item.slot, SLOTS.map((s) => [s.id, s.id]), '부위 선택', (v) => { item.slot = v; changed(); }, '부위')),
+      h('label', {}, '메모', h('input', { value: item.memo, maxLength: 30, placeholder: '장비 이름 등', onchange: (e) => { item.memo = e.target.value; changed(); } }))),
+    panelEditor(item, 'pot'), panelEditor(item, 'add'),
+    h('button', {
+      type: 'button', className: 'btn danger remove',
+      onclick: () => {
+        if (item.image) URL.revokeObjectURL(item.image);
+        state.items = state.items.filter((o) => o !== item);
+        editing = null;
+        $('editor').close();
+        changed();
+      },
+    }, '이 장비 지우기'),
+  ].filter(Boolean);
+}
+
+/** 첫 화면에서 바로 보이는 내 1순위 */
+function glance() {
+  const best = (kind) => (state.stat ? rank(state.items, kind, state.stat)[0] : null);
+  const rows = Object.entries(KINDS).map(([kind, label]) => [label, best(kind)]);
+  if (!rows.some(([, r]) => r)) {
+    return [h('ol', {}, ['주 스탯을 골라요', '잠재 옵션 화면을 여러 장 올려요', '점수가 낮은 부위부터 큐브를 돌려요'].map((t) => h('li', {}, t)))];
+  }
+  return [h('p', {}, '지금 내 1순위'), h('dl', {}, rows.map(([label, r]) => h('div', {},
+    h('dt', {}, label), h('dd', {}, r ? r.item.slot : '없음', r && h('small', {}, `${r.total}점`)))))];
 }
 
 function render() {
   // 다시 그려도 키보드 초점이 같은 칸에 남도록 위치를 기억합니다.
-  const controls = () => [...document.querySelectorAll('main button, main input, main select, main summary')];
+  const scope = $('editor').open ? '#editor' : 'main';
+  const controls = () => [...document.querySelectorAll(`${scope} :is(button, input, select)`)];
   const at = controls().indexOf(document.activeElement);
   renderAccount();
   renderStats();
   renderResult();
-  $('count').textContent = `${state.items.length}개 등록됨`;
-  $('stat-now').textContent = state.stat ? `주 스탯 · ${state.stat}%` : '주 스탯 미선택';
-  $('step1').classList.toggle('done', Boolean(state.stat));
-  $('step2').classList.toggle('done', state.items.length > 0);
-  $('step3').classList.toggle('done', Boolean(state.stat) && state.items.some((it) => !todos(it).length));
+  $('glance').replaceChildren(...glance());
+  $('count').textContent = state.items.length ? `${state.items.length}개 등록` : '';
   $('clear').hidden = !state.items.length;
-  $('cards').replaceChildren(...(state.items.length ? state.items.map(card)
-    : [h('p', { className: 'empty' }, '스크린샷을 올리거나 부위를 직접 추가해 주세요.')]));
+  $('attention').replaceChildren(...attention());
+  $('board').replaceChildren(...SLOTS.flatMap(tile));
+  $('editor').replaceChildren(...(editing ? editorBody(editing) : []));
   if (at >= 0) controls()[at]?.focus({ preventScroll: true });
 }
 
@@ -320,14 +358,13 @@ async function readOne(file) {
     const item = makeItem({ ...read, image: URL.createObjectURL(file) });
     if (!read?.found) failed.push(file.name);
     state.items.push(item);
-    if (todos(item).length) open.add(item.uid);
     changed();
   }
   if (!pending) {
     const need = state.items.filter((it) => todos(it).length).length;
     $('status').textContent = failed.length
       ? `${failed.length}장은 옵션을 읽지 못했어요. 잠재 옵션 화면이 맞는지 확인하고 직접 골라 주세요.`
-      : need ? `다 읽었어요. ${need}개 장비를 확인해 주세요.` : '다 읽었어요.';
+      : need ? `다 읽었어요. 아래에서 ${need}개 장비를 확인해 주세요.` : '다 읽었어요.';
     failed.length = 0;
   }
 }
@@ -343,14 +380,6 @@ for (const type of ['dragover', 'drop', 'dragleave']) {
 }
 
 /* ---------- 버튼 ---------- */
-
-$('add').addEventListener('click', () => {
-  const item = makeItem();
-  state.items.push(item);
-  open.add(item.uid);
-  changed();
-  $('cards').lastElementChild.scrollIntoView({ block: 'nearest' });
-});
 
 $('clear').addEventListener('click', async () => {
   if (!(await ask('올린 장비를 모두 지울까요?', '모두 지우기'))) return;

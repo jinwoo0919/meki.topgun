@@ -4,80 +4,74 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#0f141c">
+<meta name="theme-color" content="#14262e">
 <title>TOPGUN 메키</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="js/app.js"></script>
 </head>
 <body>
-<main>
-  <div id="home" class="home">
+<header class="top">
+  <div class="wrap row">
+    <a class="brand" href="#"><svg class="wings" viewBox="0 0 120 40" aria-hidden="true"><path d="M60 3 74 11v17l-14 9-14-9V11z"/><path class="w" d="M42 13H4l7 6h31zM42 21H14l7 6h21zM42 29H25l6 5h11zM78 13h38l-7 6H78zM78 21h28l-7 6H78zM78 29h17l-6 5H78z"/></svg><span>TOPGUN 메키</span></a>
     <div class="account"></div>
-    <header>
-      <p class="pill gold">메이플키우기 도우미</p>
-      <h1>TOPGUN 메키</h1>
-      <p>원하는 메뉴를 눌러 시작해 보세요</p>
-    </header>
-    <nav class="menu" aria-label="메뉴">
-      <a class="tile main" href="#cube">
-        <span class="row"><strong>🎲 큐브 추천해주기</strong><span class="pill green">사용 가능</span></span>
-        <span>주 스탯을 고르고 장비 스크린샷을 올리면 잠재와 에디셔널 각각 1~3순위를 뽑아 드려요. (노란색 이탈 옵션 가산점 반영)</span>
-      </a>
-      <div class="tile soon"><span class="row"><strong>추후 개발 중</strong><span class="pill">준비 중</span></span><span>새 기능이 추가될 예정이에요</span></div>
-      <div class="tile soon"><span class="row"><strong>추후 개발 중</strong><span class="pill">준비 중</span></span><span>새 기능이 추가될 예정이에요</span></div>
-      <div class="tile soon"><span class="row"><strong>추후 개발 중</strong><span class="pill">준비 중</span></span><span>새 기능이 추가될 예정이에요</span></div>
-      <div class="tile soon"><span class="row"><strong>추후 개발 중</strong><span class="pill">준비 중</span></span><span>새 기능이 추가될 예정이에요</span></div>
-    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="home">
+    <h1>오늘은 어디를 강화할까요?</h1>
+    <section class="lead" aria-labelledby="h-lead">
+      <div>
+        <h2 id="h-lead">큐브 추천</h2>
+        <p>잠재 옵션 화면을 올리면, 큐브를 먼저 돌려야 할 부위를 잠재와 에디셔널로 나눠 알려 드려요.</p>
+        <a class="btn primary" href="#cube">큐브 추천 시작하기</a>
+      </div>
+      <div id="glance"></div>
+    </section>
+    <p class="soon"><strong>준비 중인 메뉴</strong>새 기능이 정해지면 이 자리에 추가돼요.</p>
   </div>
 
-  <div id="cube" class="cube" hidden>
-    <div class="row bar">
-      <a class="btn small" href="#">← 홈으로</a>
-      <div class="account"></div>
-    </div>
-    <header class="row">
+  <div id="cube" hidden>
+    <h1>큐브 추천</h1>
+    <section class="setup">
       <div>
-        <h1>큐브 추천해주기</h1>
-        <p class="hint">잠재와 에디셔널 따로 1~3순위 추천, 이탈(노란색) 가산점 반영</p>
+        <h2 id="h-stat">내 주 스탯</h2>
+        <div class="stats" id="stats" role="radiogroup" aria-labelledby="h-stat"></div>
       </div>
-      <span class="pill gold" id="stat-now"></span>
-    </header>
-
-    <section class="panel" id="step1" aria-labelledby="h-stat">
-      <div class="row"><h2 id="h-stat"><i>1</i>주 스탯을 먼저 선택해 주세요</h2><span class="side">필수 선택</span></div>
-      <div class="stats" id="stats" role="radiogroup" aria-labelledby="h-stat"></div>
+      <div>
+        <h2>장비 스크린샷</h2>
+        <label class="drop" id="drop">
+          <input type="file" id="files" accept="image/*" multiple>
+          <strong>여러 장 한 번에 올리기</strong>
+          <span>눌러서 고르기, 끌어다 놓기, Ctrl+V 모두 돼요</span>
+        </label>
+      </div>
+      <p class="status" id="status" role="status">잠재 옵션 화면을 올리면 부위, 등급, 옵션, 이탈을 자동으로 채워요. 사진은 이 기기 안에서만 읽어요.</p>
     </section>
 
-    <section class="panel" id="step2" aria-labelledby="h-shot">
-      <div class="row"><h2 id="h-shot"><i>2</i>장비 스크린샷 여러 장 업로드</h2><span class="side" id="count"></span></div>
-      <label class="drop" id="drop">
-        <input type="file" id="files" accept="image/*" multiple>
-        <strong>스크린샷 한 번에 올리기 (여러 장 가능)</strong>
-        <span>눌러서 고르거나, 끌어다 놓거나, 복사한 뒤 Ctrl+V로 붙여넣기</span>
-      </label>
-      <div class="actions">
-        <button type="button" class="btn primary" id="add">+ 부위 직접 추가</button>
-        <button type="button" class="btn danger" id="clear">전체 비우기</button>
-      </div>
-      <p class="status" id="status" role="status">잠재 옵션 화면을 올리면 부위, 등급, 옵션, 이탈이 자동으로 채워져요. 사진은 이 기기 안에서만 읽어요.</p>
-    </section>
-
-    <section class="panel" id="step3" aria-labelledby="h-result">
-      <div class="row">
-        <h2 id="h-result"><i>3</i>우선순위 결과 (낮은 점수부터 추천)</h2>
-        <button type="button" class="btn small" id="copy">결과 복사</button>
+    <section aria-labelledby="h-result">
+      <div class="row head">
+        <h2 id="h-result">먼저 돌릴 부위</h2>
+        <button type="button" class="btn" id="copy">결과 복사</button>
       </div>
       <div class="tabs" id="tabs" role="tablist"></div>
       <div id="result" role="tabpanel"></div>
     </section>
 
-    <section class="panel" aria-labelledby="h-gear">
-      <div class="row"><h2 id="h-gear">올린 장비 확인과 수정</h2><span class="side">눌러서 펼치기</span></div>
-      <div id="cards"></div>
+    <section aria-labelledby="h-gear">
+      <div class="row head">
+        <h2 id="h-gear">전체 부위 비교 <small id="count"></small></h2>
+        <button type="button" class="btn danger" id="clear">전체 비우기</button>
+      </div>
+      <p class="hint">막대가 짧을수록 급한 부위예요. 부위를 누르면 옵션을 고치거나 직접 넣을 수 있어요.</p>
+      <div id="attention"></div>
+      <div class="board" id="board"></div>
     </section>
   </div>
 </main>
+
+<dialog id="editor" aria-label="장비 수정"></dialog>
 
 <dialog id="auth" aria-labelledby="auth-title">
   <form id="auth-form">
