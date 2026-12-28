@@ -5,7 +5,7 @@ import * as account from './account.js';
 
 const $ = (id) => document.getElementById(id);
 const KINDS = { pot: '잠재', add: '에디셔널' };
-const TABS = [['pot', '잠재 옵션'], ['add', '에디셔널'], ['history', '이전 기록'], ['rules', '점수 기준표']];
+const TABS = [['pot', '잠재'], ['add', '에디셔널'], ['guild', '길드원 비교'], ['history', '이전 기록'], ['rules', '점수 기준표']];
 const GUEST_KEY = 'topgun-cube:guest';
 
 const state = { stat: null, items: [], tab: 'pot', user: null, shared: false, records: [], save: '' };
@@ -114,13 +114,14 @@ function renderAccount() {
   }
 }
 
-/** 주소 끝의 #cube, #guild로 화면을 고릅니다. 뒤로 가기도 그대로 동작합니다. */
+/** 주소 끝이 #cube면 큐브 화면, 아니면 첫 화면. #guild는 큐브 화면의 길드원 비교 탭을 엽니다. 뒤로 가기도 그대로 동작합니다. */
 function route() {
-  const page = { '#cube': 'cube', '#guild': 'guild' }[location.hash] ?? 'home';
-  for (const id of ['home', 'cube', 'guild']) $(id).hidden = id !== page;
-  document.title = { home: '', cube: '큐브 추천 - ', guild: '길드원 비교 - ' }[page] + 'TOPGUN 메키';
+  const cube = ['#cube', '#guild'].includes(location.hash);
+  $('home').hidden = cube;
+  $('cube').hidden = !cube;
+  document.title = cube ? '큐브 추천 - TOPGUN 메키' : 'TOPGUN 메키';
   scrollTo(0, 0);
-  loadGuild();
+  if (cube) openTab(location.hash === '#guild' ? 'guild' : 'pot');
 }
 addEventListener('hashchange', route);
 
@@ -145,7 +146,7 @@ function pick(entry, index) {
       h('span', {}, optionName(l.option), l.off && h('em', {}, '이탈')),
       h('b', {}, l.points ? `+${l.points}` : '0')))),
     h('p', { className: 'goal' }, '노릴 옵션 ', h('strong', {}, goal), below && ` (${slot.minGrade}부터 인정)`),
-    h('a', { className: 'compare', href: '#guild', onclick: () => { guild.slot = item.slot; guild.kind = state.tab; } }, `길드원 ${item.slot} 비교`));
+    h('button', { type: 'button', className: 'link compare', onclick: () => { guild.slot = item.slot; guild.kind = state.tab; openTab('guild'); $('tabs').scrollIntoView(); } }, `길드원 ${item.slot} 비교`));
 }
 
 function resultList(kind) {
@@ -162,7 +163,7 @@ function resultList(kind) {
 /* ---------- 길드원 비교 ---------- */
 
 async function loadGuild() {
-  if (location.hash !== '#guild') return;
+  if (state.tab !== 'guild') return;
   const { slot } = guild;
   const owner = state.user;
   Object.assign(guild, { members: null, error: '' });
@@ -211,6 +212,7 @@ function guildList() {
 }
 
 function renderGuild() {
+  if (state.tab !== 'guild') return;
   if (!state.user) {
     $('guild-body').replaceChildren(h('div', { className: 'empty' }, h('p', {}, '로그인한 길드원만 볼 수 있어요.'),
       h('button', { type: 'button', className: 'btn primary', onclick: () => openAuth('login') }, '로그인')));
@@ -227,7 +229,7 @@ function renderGuild() {
       h('span', {}, h('strong', {}, '내 장비 잠재를 길드원에게 보여주기'),
         h('small', {}, state.shared ? '길드원이 내 아이디, 주 스탯, 최근 잠재 옵션을 볼 수 있어요. 메모는 보이지 않아요.' : '지금은 꺼져 있어서 길드원에게 내 장비가 보이지 않아요.'))),
     h('div', { className: 'chips', role: 'group', 'aria-label': '부위' }, SLOTS.map((s) => button(s.id, s.id, s.id === guild.slot, () => { guild.slot = s.id; loadGuild(); }))),
-    h('div', { className: 'tabs', role: 'group', 'aria-label': '옵션 종류' }, TABS.slice(0, 2).map(([id, label]) => button(id, label, id === guild.kind, () => { guild.kind = id; renderGuild(); }))),
+    h('div', { className: 'kinds', role: 'group', 'aria-label': '옵션 종류' }, Object.entries(KINDS).map(([id, label]) => button(id, label, id === guild.kind, () => { guild.kind = id; renderGuild(); }))),
     ...guildList());
   if (keep) $('guild-body').querySelector(`[data-key="${keep}"]`)?.focus({ preventScroll: true });
 }
@@ -287,13 +289,20 @@ function history() {
   });
 }
 
+function openTab(id) {
+  state.tab = id;
+  renderResult();
+  loadGuild();
+}
+
 function renderResult() {
   $('tabs').replaceChildren(...TABS.map(([id, label]) => h('button', {
     type: 'button', role: 'tab', 'aria-selected': String(state.tab === id),
-    onclick: () => { state.tab = id; renderResult(); },
+    onclick: () => openTab(id),
   }, label)));
-  const view = { pot: () => resultList('pot'), add: () => resultList('add'), rules: rulesTable, history }[state.tab];
+  const view = { pot: () => resultList('pot'), add: () => resultList('add'), rules: rulesTable, history, guild: () => [h('div', { id: 'guild-body' })] }[state.tab];
   $('result').replaceChildren(...view());
+  renderGuild();
   $('copy').hidden = !(state.tab in KINDS);
 }
 

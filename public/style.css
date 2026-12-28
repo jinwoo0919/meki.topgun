@@ -72,16 +72,17 @@ h2 { font-size: 1.25rem; }
 .menu b { color: var(--hot); font-size: 1.8rem; line-height: 1; }
 
 /* 길드원 비교 */
-#guild { padding: 28px 0 64px; }
-#guild .empty { background: var(--card); margin-top: 16px; }
-#guild .empty .btn { margin-top: 12px; }
-.share { display: flex; align-items: center; gap: 14px; margin-top: 16px; padding: 14px 20px; border-radius: 14px; background: var(--card); cursor: pointer; }
+#guild-body .empty { background: var(--card); }
+#guild-body .empty .btn { margin-top: 12px; }
+.share { display: flex; align-items: center; gap: 14px; padding: 14px 20px; border-radius: 14px; background: var(--card); cursor: pointer; }
 .share input, .check input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--ink); }
 .share small { display: block; color: var(--muted); font-size: .92rem; }
 dialog form .check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
-.chips { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; margin: 20px 0 8px; }
-.chips button { min-height: 46px; padding: 0 4px; border: 1px solid #8fa3ab; border-radius: 8px; background: var(--card); font-weight: 700; white-space: nowrap; }
-.chips [aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.chips { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; margin: 16px 0 12px; }
+.kinds { display: flex; gap: 8px; margin-bottom: 14px; }
+:is(.chips, .kinds) button { min-height: 46px; padding: 0 4px; border: 1px solid #8fa3ab; border-radius: 8px; background: var(--card); font-weight: 700; white-space: nowrap; }
+:is(.chips, .kinds) [aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.kinds button { padding: 0 20px; }
 .place { font-size: 1.15rem; font-weight: 600; }
 .place strong { color: var(--hot); font-size: 1.5rem; }
 .members { display: grid; gap: 8px; margin-top: 12px; padding: 0; list-style: none; }
@@ -100,7 +101,7 @@ dialog form .check { display: flex; align-items: center; gap: 10px; min-height: 
 .members i { display: block; height: 8px; border-radius: 4px; background: #dfe7ea; overflow: hidden; }
 .members u { display: block; height: 100%; background: var(--cool); }
 .members .mine u { background: var(--hot); }
-.compare { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: -10px; color: var(--cool); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.compare { display: block; margin-bottom: -10px; text-align: left; }
 .n1 .compare { color: #9bd9ec; }
 
 /* 큐브 화면 */
@@ -126,7 +127,7 @@ dialog form .check { display: flex; align-items: center; gap: 10px; min-height: 
 .head small { margin-left: 6px; color: var(--muted); font-size: 1rem; font-weight: 500; }
 .tabs { display: flex; gap: 24px; margin: 6px 0 16px; border-bottom: 1px solid #8fa3ab; }
 .tabs button { min-height: 48px; padding: 0; border: 0; border-bottom: 4px solid transparent; background: none; color: var(--muted); font-weight: 700; white-space: nowrap; }
-.tabs :is([aria-selected=true], [aria-pressed=true]) { border-color: var(--hot); color: var(--text); }
+.tabs [aria-selected=true] { border-color: var(--hot); color: var(--text); }
 #result > .empty, #result > .scroll, #result > .record { background: var(--card); }
 .empty { padding: 36px 16px; border-radius: 14px; text-align: center; color: var(--muted); }
 .notice { margin-bottom: 12px; color: var(--hot); font-weight: 600; }
@@ -226,7 +227,8 @@ legend { padding: 0; font-size: 1.1rem; font-weight: 700; }
   .soon strong { display: block; }
   .setup { padding: 16px; }
   .stats button { min-height: 64px; }
-  .tabs { justify-content: space-between; gap: 8px; }
+  .tabs { justify-content: space-between; gap: 6px; }
+  .tabs button { font-size: .94rem; letter-spacing: -.03em; }
   .n1 h3 { font-size: 1.6rem; }
   .n1 .score, .n1 .no { font-size: 2rem; }
   .who { gap: 10px; }
