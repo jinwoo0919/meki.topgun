@@ -69,6 +69,7 @@ h2 { font-size: 1.25rem; }
 .menu { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; padding: 20px 28px; border: 1px solid transparent; border-radius: 14px; background: var(--card); }
 .menu:hover { border-color: var(--ink); }
 .menu strong { display: block; font-size: 1.25rem; }
+.menu small { margin-left: 4px; color: var(--muted); font-size: 1rem; font-weight: 600; white-space: nowrap; }
 .menu b { color: var(--hot); font-size: 1.8rem; line-height: 1; }
 
 /* 길드원 비교 */
