@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "topgun-cube",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // 화면과 판독 엔진은 정적 파일로 바로 나가고, 로그인·기록만 Worker를 거칩니다.
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      // database_id가 없으면 첫 배포 때 이 이름으로 자동 생성되고, 이후에도 이름으로 연결됩니다.
+      "database_name": "topgun-cube"
+    }
+  ]
+}
