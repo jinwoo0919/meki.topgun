@@ -396,6 +396,7 @@ function openAuth(mode) {
   $('auth-hint').textContent = join ? '비밀번호는 8자 이상이에요. 게임이나 다른 곳에서 쓰는 비밀번호는 쓰지 마세요.' : '';
   $('auth-error').textContent = '';
   $('code-field').hidden = !join;
+  form.id.placeholder = join ? '인게임 닉네임 추천' : '';
   form.code.required = join;
   form.pw.autocomplete = join ? 'new-password' : 'current-password';
   if (!$('auth').open) $('auth').showModal();

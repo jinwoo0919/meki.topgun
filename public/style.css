@@ -169,3 +169,5 @@ dialog h2 { font-size: 1.3rem; }
   .tabs button { padding: 0 6px; }
   #step3 > .row { align-items: flex-start; }
 }
+
+::placeholder { color: #8b96a9; opacity: 1; }
